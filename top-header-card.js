@@ -210,6 +210,8 @@ class TopHeaderCard extends HTMLElement {
         .c-cell { display:flex; flex-direction:column; gap:2px; padding:9px; min-width:0; border-inline-end:var(--the-div-border, none); }
         .c-cell:first-child { padding-inline-start:0; }
         .c-cell:last-child { padding-inline-end:0; border-inline-end:none; }
+        .c-cell.tap { cursor:pointer; border-radius:10px; transition:background-color .15s; }
+        .c-cell.tap:active { background:color-mix(in srgb, var(--primary-text-color) 8%, transparent); }
         .c-cell .k { font-size:var(--the-small, .8125em); font-weight:600; letter-spacing:.03em; color:var(--the-soft); }
         .c-cell .v { font-size:1em; font-weight:600; overflow-wrap:anywhere; }
         ha-card.flat .badge-row { padding-top:10px; }
@@ -296,6 +298,26 @@ class TopHeaderCard extends HTMLElement {
     if (!stateObj) return "";
     try { return this._hass.formatEntityState?.(stateObj) ?? stateObj.state; }
     catch (e) { return stateObj.state; }
+  }
+
+  // לחיצה על תא: כיבוי הפעילים (בתא ספירה) או פעולה רגילה כמו בתג
+  _cellTappable(cell) {
+    if (!cell) return false;
+    if (cell.source === "count" && cell.tap_off) return true;
+    return !!(cell.tap_action && cell.tap_action.action && cell.tap_action.action !== "none");
+  }
+
+  _cellTap(cell) {
+    if (cell.source === "count" && cell.tap_off) {
+      const ids = (Array.isArray(cell.entities) ? cell.entities : []).filter((id) => isActive(this._hass.states[id]));
+      if (ids.length) this._hass.callService("homeassistant", "turn_off", { entity_id: ids });
+      return;
+    }
+    const entity = cell.entity || (Array.isArray(cell.entities) ? cell.entities[0] : undefined);
+    this.dispatchEvent(new CustomEvent("hass-action", {
+      detail: { config: { entity, tap_action: cell.tap_action }, action: "tap" },
+      bubbles: true, composed: true
+    }));
   }
 
   _handleTap(badge) {
@@ -418,7 +440,8 @@ class TopHeaderCard extends HTMLElement {
     if (c.clock.enabled) clockEl.textContent = this._clockText();
 
     // תאים – נבנים מחדש רק כשתווית או ערך השתנו
-    const cells = this._visibleCells().map((cell) => {
+    const vis = this._visibleCells();
+    const cells = vis.map((cell) => {
       const val = this._cellValue(cell);
       const name = typeof val === "object" ? val.name : "";
       const text = typeof val === "object" ? val.text : val;
@@ -440,9 +463,13 @@ class TopHeaderCard extends HTMLElement {
     }
     cellsEl.hidden = !cells.length;
     cellsEl.style.setProperty("--the-cols", String(Math.max(cells.length, 1)));
-    cellsEl.replaceChildren(...cells.map(([label, lines]) => {
+    cellsEl.replaceChildren(...cells.map(([label, lines], i) => {
       const cell = document.createElement("div");
       cell.className = "c-cell";
+      if (this._cellTappable(vis[i])) {
+        cell.classList.add("tap");
+        cell.addEventListener("click", () => this._cellTap(vis[i]));
+      }
       const k = document.createElement("div");
       k.className = "k";
       k.textContent = label;
@@ -862,6 +889,8 @@ const I18N = {
     opt_src_sun_next_setting: "Next sunset",
     opt_src_template: "Template",
     opt_src_count: "Count of active entities",
+    tap_off: "Tap turns off the active ones",
+    help_tap_off: "Tapping the cell turns off every entity in the list that is currently active.",
     opt_src_other_person: "The other person",
     entities: "Entities",
     zero_text: "Text when none is active",
@@ -1036,6 +1065,8 @@ const I18N = {
     opt_src_sun_next_setting: "שקיעה הבאה",
     opt_src_template: "תבנית",
     opt_src_count: "ספירה – כמה פעילים",
+    tap_off: "לחיצה מכבה את הפעילים",
+    help_tap_off: "לחיצה על התא מכבה את כל היישויות ברשימה שפעילות כרגע.",
     opt_src_other_person: "האדם השני",
     entities: "יישויות",
     zero_text: "טקסט כשאף אחד לא פעיל",
@@ -1359,7 +1390,8 @@ function cellSchema(cell, t) {
         { name: "zero_text", selector: { text: {} } },
         { name: "one_text", selector: { text: {} } },
         { name: "many_text", helper: "help_many_text", selector: { text: {} } }
-      ] }
+      ] },
+      { name: "tap_off", helper: "help_tap_off", selector: { boolean: {} } }
     ] : []),
     ...(source === "other_person" ? [
       { name: "entities", helper: "help_other_person", selector: { entity: { multiple: true, domain: "person" } } },
@@ -1382,6 +1414,7 @@ function cellSchema(cell, t) {
       ] }
     ] : []),
     ...(source === "template" ? [{ name: "template", selector: { template: {} } }] : []),
+    ...(source === "count" && cell.tap_off ? [] : [{ name: "tap_action", selector: { ui_action: { default_action: "none" } } }]),
     { name: "empty_text", selector: { text: {} } }
   ];
 }
@@ -1391,7 +1424,7 @@ const CELL_FIELDS = {
   entity: ["entity", "show", "round", "suffix"],
   persons_home: [],
   sun_next_setting: [],
-  count: ["entities", "zero_text", "one_text", "many_text"],
+  count: ["entities", "zero_text", "one_text", "many_text", "tap_off"],
   other_person: ["entities", "home_text", "away_text"],
   template: ["template"]
 };
@@ -1776,7 +1809,7 @@ class TopHeaderCardEditor extends HTMLElement {
 
       const form = this._makeForm({ source: "entity", ...cell }, cellSchema(cell, this._t), (v) => {
         const source = v.source || "entity";
-        const keep = new Set(["label", "source", "empty_text", ...CELL_FIELDS[source]]);
+        const keep = new Set(["label", "source", "empty_text", "tap_action", ...CELL_FIELDS[source]]);
         Object.keys(v).forEach((k) => { if (!keep.has(k) || v[k] === "" || v[k] == null) delete v[k]; });
         this.config.cells[i] = v;
       });
