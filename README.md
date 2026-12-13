@@ -109,7 +109,7 @@ Up to 9 cells; when there are more than `rotation.visible` (default 3) they rota
 | `sun_next_setting` | Next sunset time | — |
 | `template` | A Jinja template (first line = name, the rest = value) | `template` |
 
-Every cell takes `label` and `empty_text`.
+Every cell takes `label`, `empty_text` and an optional `tap_action` (same options as badges). A `count` cell can instead set `tap_off: true`: tapping it turns off every listed entity that is currently active (e.g. "3 lights on" → tap → all off).
 
 ```yaml
 cells:
@@ -119,7 +119,10 @@ cells:
     zero_text: הכל כבוי
     one_text: אחד דולק
     many_text: "{n} דולקים"
+    tap_off: true
   - source: other_person
+    tap_action:
+      action: more-info
 ```
 
 ### Badges
