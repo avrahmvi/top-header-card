@@ -18,6 +18,10 @@ const ICON_MODES = ["icon", "entity", "picture"];
 
 const norm = (s) => String(s ?? "").trim();
 
+// "פעיל" לספירה: כל מצב שאינו כבוי/לא זמין/במנוחה
+const INACTIVE = ["off", "unavailable", "unknown", "idle", "standby", "closed", "locked", "not_home", "none", ""];
+const isActive = (st) => !!st && !INACTIVE.includes(String(st.state));
+
 // מספר מהקונפיג; שדה ריק/לא תקין (למשל שנמחק בעורך) = ברירת המחדל
 const num = (v, d) => (v === "" || v == null || !Number.isFinite(Number(v)) ? d : Number(v));
 
@@ -79,7 +83,7 @@ class TopHeaderCard extends HTMLElement {
       icon: { mode: "dynamic", static: "mdi:home", day: "mdi:white-balance-sunny", night: "mdi:moon-waning-crescent", ...(config.icon || {}) },
       subtitle_entities: Array.isArray(subs) ? subs : [subs],
       subtitle_show_names: !!config.subtitle_show_names,
-      background: { color: "#1c1c1c", opacity: 100, ...(config.background || {}) },
+      background: { color: "none", opacity: 100, ...(config.background || {}) },
       badges: config.badges || [],
       // פריסת 2C ("טורים") – בלוק טיפוגרפי שטוח; classic = ההתנהגות הקיימת
       layout: config.layout === "columns" ? "columns" : "classic",
@@ -538,6 +542,27 @@ class TopHeaderCard extends HTMLElement {
       return names.length ? names.join(", ") : (cell.empty_text || "אין אף אחד");
     }
 
+    if (cell.source === "count") {
+      // כמה מהיישות ברשימה "פעילות" כרגע (דולק/פועל/מנגן...)
+      const ids = Array.isArray(cell.entities) ? cell.entities : [];
+      const n = ids.filter((id) => isActive(states[id])).length;
+      if (n === 0) return cell.zero_text || "0";
+      if (n === 1 && cell.one_text) return cell.one_text;
+      return String(cell.many_text || "{n}").replace("{n}", n);
+    }
+
+    if (cell.source === "other_person") {
+      // האדם האחר: לא המשתמש שמסתכל (לפי user_id של person, לא לפי שם)
+      const uid = this._hass.user?.id;
+      const ids = Array.isArray(cell.entities) && cell.entities.length
+        ? cell.entities : Object.keys(states).filter((id) => id.startsWith("person."));
+      const st = ids.map((id) => states[id]).find((s) => s && s.attributes?.user_id !== uid);
+      if (!st) return empty;
+      const where = st.state === "home" ? (cell.home_text || "בבית")
+        : st.state === "not_home" ? (cell.away_text || "בחוץ") : this._formatState(st);
+      return { name: st.attributes?.friendly_name || st.entity_id, text: where };
+    }
+
     if (cell.source === "sun_next_setting") {
       const raw = states["sun.sun"]?.attributes?.next_setting || states["sensor.sun_next_setting"]?.state;
       const d = raw ? new Date(raw) : null;
@@ -836,6 +861,16 @@ const I18N = {
     opt_src_persons_home: "Who's home",
     opt_src_sun_next_setting: "Next sunset",
     opt_src_template: "Template",
+    opt_src_count: "Count of active entities",
+    opt_src_other_person: "The other person",
+    entities: "Entities",
+    zero_text: "Text when none is active",
+    one_text: "Text when one is active",
+    many_text: "Text for several",
+    home_text: "Text when home",
+    away_text: "Text when away",
+    help_many_text: "{n} = the number. Empty = just the number.",
+    help_other_person: "Empty = all people. Shows the first one that isn't the user viewing.",
     opt_show_name: "Name",
     opt_show_state: "State",
     opt_show_last_changed: "Last changed",
@@ -1000,6 +1035,16 @@ const I18N = {
     opt_src_persons_home: "מי בבית",
     opt_src_sun_next_setting: "שקיעה הבאה",
     opt_src_template: "תבנית",
+    opt_src_count: "ספירה – כמה פעילים",
+    opt_src_other_person: "האדם השני",
+    entities: "יישויות",
+    zero_text: "טקסט כשאף אחד לא פעיל",
+    one_text: "טקסט כשאחד פעיל",
+    many_text: "טקסט לכמה",
+    home_text: "טקסט כשבבית",
+    away_text: "טקסט כשבחוץ",
+    help_many_text: "{n} = המספר. ריק = רק המספר.",
+    help_other_person: "ריק = כל האנשים. מוצג הראשון שאינו המשתמש שמסתכל.",
     opt_show_name: "שם",
     opt_show_state: "מצב",
     opt_show_last_changed: "שונה לאחרונה",
@@ -1303,9 +1348,26 @@ function cellSchema(cell, t) {
         { value: "entity", label: t("opt_src_entity") },
         { value: "persons_home", label: t("opt_src_persons_home") },
         { value: "sun_next_setting", label: t("opt_src_sun_next_setting") },
+        { value: "count", label: t("opt_src_count") },
+        { value: "other_person", label: t("opt_src_other_person") },
         { value: "template", label: t("opt_src_template") }
       ] } } }
     ] },
+    ...(source === "count" ? [
+      { name: "entities", selector: { entity: { multiple: true } } },
+      { type: "grid", name: "", schema: [
+        { name: "zero_text", selector: { text: {} } },
+        { name: "one_text", selector: { text: {} } },
+        { name: "many_text", helper: "help_many_text", selector: { text: {} } }
+      ] }
+    ] : []),
+    ...(source === "other_person" ? [
+      { name: "entities", helper: "help_other_person", selector: { entity: { multiple: true, domain: "person" } } },
+      { type: "grid", name: "", schema: [
+        { name: "home_text", selector: { text: {} } },
+        { name: "away_text", selector: { text: {} } }
+      ] }
+    ] : []),
     ...(source === "entity" ? [
       { name: "entity", selector: { entity: {} } },
       { name: "show", selector: { select: { multiple: true, mode: "list", options: [
@@ -1329,6 +1391,8 @@ const CELL_FIELDS = {
   entity: ["entity", "show", "round", "suffix"],
   persons_home: [],
   sun_next_setting: [],
+  count: ["entities", "zero_text", "one_text", "many_text"],
+  other_person: ["entities", "home_text", "away_text"],
   template: ["template"]
 };
 

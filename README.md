@@ -77,30 +77,78 @@ badges:
 ![Top Header Card preview](images/card3.png)
 ## ⚙️ Configuration options
 
+Everything below can be set in the visual editor; the YAML is shown for reference.
+
+### Layout
+
 | Name | Type | Default | Description |
 |---|---|---|---|
-| `heading.mode` | string | `dynamic` | `static` or `dynamic` (time-based greeting) |
-| `heading.static` | string | — | Fixed heading text when `mode: static` |
-| `heading.morning` / `noon` / `evening` | string | — | Greeting per time slot when `mode: dynamic` |
-| `heading_style` | string | `title` | `title` or `subtitle` (font weight) |
-| `icon.mode` | string | `dynamic` | `static` or `dynamic` (based on `sun.sun`) |
-| `icon.static` | string | `mdi:home` | Icon shown when `mode: static` |
-| `icon.day` / `icon.night` | string | — | Icons shown when `mode: dynamic` |
-| `subtitle_entity` | string | — | Entity whose state is shown as the subtitle |
-| `background.color` | string | `#1c1c1c` | Card background color |
-| `background.opacity` | number | `100` | Card background opacity (0–100) |
-| `badges` | list | `[]` | List of badge objects (see below) |
+| `layout` | string | `classic` | `classic` (heading + badge row) or `columns` (typographic block: kicker, greeting, clock and info cells) |
+| `heading.mode` | string | `dynamic` | `static` or `dynamic` (time-based greeting; `{{user}}` = the viewing user's name) |
+| `heading.static` / `morning` / `noon` / `evening` | string | — | Heading text |
+| `heading_style` | string | `title` | `title` or `subtitle` |
+| `icon.mode` | string | `dynamic` | `static` or `dynamic` (day/night from `sun.sun`) |
+| `subtitle_entities` | list | `[]` | Entities whose states are shown as the subtitle (`classic`) |
+| `kicker` | object | Hebrew date + weekday | Small line above the greeting (`columns`): `entity`, `day_entity`, `enabled` |
+| `clock` | object | `sensor.time` | Clock in `columns` layout: `enabled`, `entity` |
+| `background.color` | string | `none` | Card background (`none` = transparent, follows the dashboard) |
+| `background.opacity` | number | `100` | 0–100 |
+| `font_family` | string | — | A Hebrew Google Font (Heebo, Rubik, Assistant, Noto Sans Hebrew…) or any installed font |
+| `typography` | object | — | `scale`, `kicker_size`, `emphasis` (`clock` / `greeting` / `balanced`), weights |
 
-### Badge object
+### Info cells (`columns` layout)
+
+Up to 9 cells; when there are more than `rotation.visible` (default 3) they rotate every `rotation.interval` seconds (`mode: sequential` or `random`).
+
+| `source` | Shows | Extra fields |
+|---|---|---|
+| `entity` | An entity's state (and optionally name / last changed) | `entity`, `show`, `round`, `suffix` |
+| `count` | How many of the listed entities are active (on, cooling, playing…) | `entities`, `zero_text`, `one_text`, `many_text` (`{n}` = the number) |
+| `other_person` | The other person (not the viewing user) and whether they're home | `entities` (empty = all people), `home_text`, `away_text` |
+| `persons_home` | Names of everyone home | — |
+| `sun_next_setting` | Next sunset time | — |
+| `template` | A Jinja template (first line = name, the rest = value) | `template` |
+
+Every cell takes `label` and `empty_text`.
+
+```yaml
+cells:
+  - source: count
+    label: מזגנים
+    entities: [climate.living, climate.bedroom]
+    zero_text: הכל כבוי
+    one_text: אחד דולק
+    many_text: "{n} דולקים"
+  - source: other_person
+```
+
+### Badges
 
 | Name | Type | Description |
 |---|---|---|
 | `entity` | string | Entity this badge represents |
-| `icon` | string | `mdi:` icon shown on the badge |
-| `color` | string | `green` / `red` / `amber` / `blue` / `purple` / `teal` / `grey` |
-| `condition.entity` / `condition.state` | string | Badge is hidden unless this entity equals this state |
-| `tap_action.action` | string | `more-info` / `toggle` / `navigate` / `url` / `perform-action` |
-| `tap_action.navigation_path` / `url_path` / `perform_action` | string | Target for the above action, when applicable |
+| `icon_mode` | string | `icon` (pick one), `entity` (the entity's own icon) or `picture` (entity picture, e.g. a person) |
+| `icon` / `color` | string | Default icon and color (HA color names or hex) |
+| `display` | string | `circle` (icon only) or `pill` (icon + name + state) |
+| `show_state` | bool | Show the state under / beside the icon |
+| `states` | list | Per-state look: `[{state, icon, color, label}]` – e.g. a different icon when on and when off |
+| `condition` | object | Show only when rules match: `match: all/any`, `rules: [{entity, state}]` or location rules |
+| `users` | list | Show only to the HA users linked to these people |
+| `tap_action` | object | `more-info` / `toggle` / `navigate` / `url` / `perform-action` |
+| `badge_style` | object | Card-level: `dot_finish` (`glass` / `tint` / `solid`), `dot_tint` 0–100 |
+
+```yaml
+badges:
+  - entity: switch.boiler
+    icon_mode: icon
+    icon: mdi:water-boiler-off
+    color: grey
+    states:
+      - state: "on"
+        icon: mdi:water-boiler
+        color: orange
+        label: דולק
+```
 
 ## 🔄 Releases
 
