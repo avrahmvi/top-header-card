@@ -152,6 +152,13 @@ class TopHeaderCard extends HTMLElement {
         .heading-line span { font-size:17px; font-weight:500; color:var(--primary-text-color); }
         .heading-line ha-icon { --mdc-icon-size:20px; }
         .subtitle { font-size:12px; color:var(--secondary-text-color); margin:0 0 12px 28px; }
+        /* הילה מנוגדת לצבע הטקסט לפי ערכת הנושא, לשמירה על קריאות מעל תמונות */
+        .cols, .heading-line span, .subtitle {
+          text-shadow:0 1px 3px rgba(255,255,255,.6), 0 1px 8px rgba(255,255,255,.35);
+        }
+        ha-card.dark .cols, ha-card.dark .heading-line span, ha-card.dark .subtitle {
+          text-shadow:0 1px 3px rgba(0,0,0,.65), 0 1px 10px rgba(0,0,0,.4);
+        }
         .subtitle .sep { opacity:.5; margin:0 6px; }
         .badge-row { display:flex; gap:10px; overflow-x:auto; padding-bottom:2px; scrollbar-width:none; }
         .badge-row::-webkit-scrollbar { display:none; }
